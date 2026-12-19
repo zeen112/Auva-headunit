@@ -1,0 +1,137 @@
+name: Android Hybrid APK
+
+# Android only: the phone APK, with the Rust chord core built for arm64-v8a
+# first. No TV, wear or desktop builds here.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      production:
+        description: 'Build prodRelease (false = devRelease)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: cargo-
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build Rust core (arm64-v8a)
+        run: |
+          NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$NDK_DIR" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)
+            yes | "$SDKMANAGER" "ndk;27.0.12077973" >/dev/null
+            NDK_DIR="$ANDROID_HOME/ndk/27.0.12077973"
+          fi
+          export ANDROID_NDK_HOME="$NDK_DIR"
+          export ANDROID_NDK_ROOT="$NDK_DIR"
+          cd rust
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release -p auva-jni
+
+      - name: Set up local.properties
+        run: |
+          {
+            echo "LISTEN_TOGETHER_SERVER=https://auva-listen-together.auva-music.workers.dev"
+            echo "TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}"
+            echo "TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}"
+          } > local.properties
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Create signing key
+        # A release build is the small one (R8 + resource shrinking), but it
+        # needs a signature to be installable. The repository's own key comes
+        # from Actions secrets so every build updates the last one in place;
+        # a fork without those secrets gets a throwaway key instead.
+        env:
+          AUVA_KEYSTORE_BASE64: ${{ secrets.AUVA_KEYSTORE_BASE64 }}
+          AUVA_STORE_PASSWORD: ${{ secrets.AUVA_STORE_PASSWORD }}
+          AUVA_KEY_ALIAS: ${{ secrets.AUVA_KEY_ALIAS }}
+          AUVA_KEY_PASSWORD: ${{ secrets.AUVA_KEY_PASSWORD }}
+        run: |
+          if [ -n "$AUVA_KEYSTORE_BASE64" ]; then
+            printf '%s' "$AUVA_KEYSTORE_BASE64" | base64 -d > auva-release.jks
+            {
+              echo "storeFile=auva-release.jks"
+              echo "storePassword=$AUVA_STORE_PASSWORD"
+              echo "keyAlias=$AUVA_KEY_ALIAS"
+              echo "keyPassword=$AUVA_KEY_PASSWORD"
+            } > keystore.properties
+          else
+            keytool -genkeypair -v \
+              -keystore auva-release.jks \
+              -storepass auva-hybrid -keypass auva-hybrid \
+              -alias auva -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Auva Hybrid, OU=Dev, O=Auva, L=Jakarta, ST=JK, C=ID"
+            {
+              echo "storeFile=auva-release.jks"
+              echo "storePassword=auva-hybrid"
+              echo "keyAlias=auva"
+              echo "keyPassword=auva-hybrid"
+            } > keystore.properties
+          fi
+
+      - name: Build Android Release APK
+        # The watch APK is not bundled: this build is for the phone only.
+        run: |
+          ./gradlew :app:assembleProdRelease --no-daemon -Pbitchord.bundleWear=false
+
+      - name: Rename APK by channel
+        run: |
+          if [ "${{ inputs.production }}" = "true" ]; then
+            for f in app/build/outputs/apk/prod/release/*.apk; do
+              [ -f "$f" ] || continue
+              base=$(basename "$f")
+              echo "PROD APK: $base"
+            done
+          else
+            for f in app/build/outputs/apk/dev/release/*.apk; do
+              [ -f "$f" ] || continue
+              dir=$(dirname "$f")
+              base=$(basename "$f" .apk)
+              if ! echo "$base" | grep -qi "dev"; then
+                mv "$f" "$dir/${base}-dev.apk"
+              fi
+            done
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: auva-headunit-release
+          path: app/build/outputs/apk/prod/release/*.apk
