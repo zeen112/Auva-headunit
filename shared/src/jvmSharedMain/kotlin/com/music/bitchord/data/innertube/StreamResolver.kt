@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -449,6 +450,7 @@ object StreamResolver {
                     if (!isLiveUrl(found.url)) found
                     else timed("$videoId live HLS") { liveHlsStream(videoId) } ?: found
                 }
+                ?: timed("$videoId vrFastPath") { vrStream(videoId) }
                 ?: run {
                     TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
                     timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
@@ -508,6 +510,37 @@ object StreamResolver {
      * A client whose URL fails the probe is skipped and InnerTubeX asked again, up
      * to [INNERTUBEX_ATTEMPTS] times, since its catalog has further clients behind it.
      */
+    /**
+     * One anonymous player ask as ANDROID_VR. Its googlevideo URLs need no
+     * deobfuscation and no cipher service, which on a weak head-unit CPU is
+     * the difference between a second and a NewPipe extraction. The picked
+     * URL is still probed exactly like every other strategy's.
+     */
+    private suspend fun vrStream(videoId: String): Stream? {
+        val response = Innertube.playerResponseVr(videoId) ?: return null
+        val status = response["playabilityStatus"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull
+        if (status != null && status != "OK") return null
+        val formats = response["streamingData"]?.jsonObject?.get("adaptiveFormats")
+            as? kotlinx.serialization.json.JsonArray ?: return null
+        val audio = formats.filterIsInstance<kotlinx.serialization.json.JsonObject>()
+            .filter { (it["mimeType"]?.jsonPrimitive?.contentOrNull ?: "").startsWith("audio/") }
+            .mapNotNull { f ->
+                val url = f["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val kbps = ((f["bitrate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0) / 1000)
+                    .takeIf { it > 0 } ?: 0
+                val mime = f["mimeType"]?.jsonPrimitive?.contentOrNull ?: "audio/mp4"
+                kbps to Stream(url, kbps, mime)
+            }
+        val picked = pickForQuality(audio) ?: return null
+        val verdict = timed("$videoId VR probe") { probe(picked.url) }
+        if (verdict != Probe.OK) {
+            TrackLog.w(TAG, "VR fast path minted an unusable URL for $videoId: $verdict")
+            return null
+        }
+        TrackLog.d(TAG, "resolved $videoId via VR fast path @ ${picked.kbps}kbps")
+        return picked
+    }
+
     private suspend fun innerTubeXStream(
         videoId: String,
         maxKbps: Int = maxKbps(),
@@ -1122,11 +1155,11 @@ object StreamResolver {
         else -> e.cause?.takeIf { it !== e }?.let(::permanentReason)
     }
 
-    /** How many times the watch page is worth asking for before giving up. */
-    private const val EXTRACTION_ATTEMPTS = 3
+    /** How many times the watch page is worth asking for before giving up; a 3rd try rarely differs. */
+    private const val EXTRACTION_ATTEMPTS = 2
 
-    /** Multiplied by the attempt number, so the wait grows if the first retry doesn't take. */
-    private const val EXTRACTION_RETRY_MS = 1000L
+    /** Multiplied by the attempt number, so backoff stays short between the few tries. */
+    private const val EXTRACTION_RETRY_MS = 400L
 
     /**
      * One extraction at a time, across the whole app.

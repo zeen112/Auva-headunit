@@ -1336,6 +1336,54 @@ object Innertube {
         }
     }
 
+    /**
+     * The fast path: ask the player endpoint as the VR client, whose googlevideo
+     * URLs arrive already deobfuscated (no player-JS run).
+     *
+     * One request, anonymous, on the shared client. Returns the raw player
+     * response; callers ignore it unless it is playable and carries plain
+     * audio URLs. Anything odd is a miss, never an error worth a retry here.
+     */
+    suspend fun playerResponseVr(videoId: String): JsonObject? = try {
+        client.post("https://www.youtube.com/youtubei/v1/player") {
+            contentType(ContentType.Application.Json)
+            parameter("prettyPrint", "false")
+            parameter("key", "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8")
+            header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+            header("X-YouTube-Client-Name", "28")
+            header("X-YouTube-Client-Version", "1.65.10")
+            setBody(
+                buildJsonObject {
+                    putJsonObject("context") {
+                        putJsonObject("client") {
+                            put("clientName", "ANDROID_VR")
+                            put("clientVersion", "1.65.10")
+                            put("androidSdkVersion", 31)
+                            put("hl", "en")
+                            put("gl", "US")
+                            put("deviceMake", "Oculus")
+                            put("deviceModel", "Quest 3")
+                            put("osName", "Android")
+                            put("osVersion", "12")
+                            put("platform", "MOBILE")
+                            put("utcOffsetMinutes", 0)
+                        }
+                    }
+                    put("videoId", videoId)
+                    putJsonObject("playbackContext") {
+                        putJsonObject("contentPlaybackContext") { put("vis", 0) }
+                    }
+                    put("racyCheckOk", true)
+                    put("contentCheckOk", true)
+                },
+            )
+        }.body<JsonObject>()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     /** First string value under [key] anywhere in [element], depth-first. */
     private fun findString(element: JsonElement, key: String): String? = when (element) {
         is JsonObject -> (element[key] as? JsonPrimitive)?.contentOrNull
