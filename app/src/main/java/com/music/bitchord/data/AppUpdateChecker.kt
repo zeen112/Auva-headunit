@@ -84,10 +84,10 @@ object AppUpdateChecker {
     const val ACTION_SHOW_UPDATE = "com.music.bitchord.action.SHOW_UPDATE"
 
     private const val RELEASES_URL =
-        "https://api.github.com/repos/zeen112/Auva-headunit/releases?per_page=10"
+        "https://api.github.com/repos/zeen112/Auva/releases?per_page=10"
     private val RAW_BASES = listOf(
-        "https://raw.githubusercontent.com/zeen112/Auva-headunit/${BuildConfig.UPDATE_CHANNEL}",
-        "https://cdn.jsdelivr.net/gh/zeen112/Auva-headunit@${BuildConfig.UPDATE_CHANNEL}",
+        "https://raw.githubusercontent.com/zeen112/Auva/${BuildConfig.UPDATE_CHANNEL}",
+        "https://cdn.jsdelivr.net/gh/zeen112/Auva@${BuildConfig.UPDATE_CHANNEL}",
     )
     private val VERSION_FILE_URLS = RAW_BASES.map { "$it/build.gradle.kts" }
     /** A hand-published manifest: versionCode is authoritative when present. */
@@ -97,13 +97,11 @@ object AppUpdateChecker {
     private const val ACTIONS_URL =
         "https://github.com/zeen112/Auva/actions/workflows/android.yml"
 
-    // Head-unit builds read the Cloudflare manifest (see VERSION_MANIFEST_URLS)
-    // and release assets without a "dev" marker, so this channel is the
-    // production one. The GitHub releases feed above stays as a fallback.
-    private fun isDevChannel(): Boolean = false
+    private fun isDevChannel(): Boolean = BuildConfig.RELEASE_CHANNEL == "dev"
 
     private fun matchesReleaseChannel(tag: String): Boolean {
-        return tag.contains("-headunit", ignoreCase = true)
+        val hasDev = tag.contains("-dev", ignoreCase = true)
+        return if (isDevChannel()) hasDev else !hasDev
     }
 
     private val json = Json { ignoreUnknownKeys = true }
