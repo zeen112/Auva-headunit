@@ -1,9 +1,9 @@
 {
-  "versionName": "1.20.0",
-  "versionCode": 1797255170,
-  "releaseUrl": "https://github.com/zeen112/Auva-hybrid/releases/tag/v1.20.0",
-  "apkUrl": "https://github.com/zeen112/Auva-hybrid/releases/download/v1.20.0/Auva-1.20.0_arm64-v8a.apk",
-  "apkSha256": "925d5e57624c2d46790b155327ad938cdb55e9f573269890798eff5fa256b024",
-  "apkSize": 58675068,
-  "notes": "Tab Video anonim dengan trending dan kategori non-musik, filter video musik lebih ketat."
+  "versionName": "1.34.0-headunit",
+  "versionCode": 1798455971,
+  "releaseUrl": "https://github.com/zeen112/Auva-headunit",
+  "apkUrl": "https://download.auva-web.vercel.app/auva-headunit.apk",
+  "apkSha256": "1e5a4042681b2ed0ac90cdf3faa02ecd396ebb780b0e4e0bb638f1e404dc20cb",
+  "apkSize": 88653912,
+  "notes": "Percepat mulai lagu di head unit: jalur ANDROID_VR, prefetch lebih awal, ekstraksi lebih singkat."
 }

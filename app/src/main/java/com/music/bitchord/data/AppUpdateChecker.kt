@@ -91,11 +91,16 @@ object AppUpdateChecker {
     )
     private val VERSION_FILE_URLS = RAW_BASES.map { "$it/build.gradle.kts" }
     /** A hand-published manifest: versionCode is authoritative when present. */
-    private val VERSION_MANIFEST_URLS = RAW_BASES.map { "$it/version.json" }
+    private val VERSION_MANIFEST_URLS = listOf(
+        "https://download.auva-web.vercel.app/version.json",
+    ) + RAW_BASES.map { "$it/version.json" }
     private const val ACTIONS_URL =
         "https://github.com/zeen112/Auva/actions/workflows/android.yml"
 
-    private fun isDevChannel(): Boolean = true
+    // Head-unit builds read the Cloudflare manifest (see VERSION_MANIFEST_URLS)
+    // and release assets without a "dev" marker, so this channel is the
+    // production one. The GitHub releases feed above stays as a fallback.
+    private fun isDevChannel(): Boolean = false
 
     private fun matchesReleaseChannel(tag: String): Boolean {
         return tag.contains("-headunit", ignoreCase = true)
