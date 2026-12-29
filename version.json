@@ -2,7 +2,7 @@
   "versionName": "1.34.0-headunit",
   "versionCode": 1798455971,
   "releaseUrl": "https://github.com/zeen112/Auva-headunit",
-  "apkUrl": "https://download.auva-web.vercel.app/auva-headunit.apk",
+  "apkUrl": "https://auva-listen-together.auva-music.workers.dev/headunit/auva-headunit.apk",
   "apkSha256": "1e5a4042681b2ed0ac90cdf3faa02ecd396ebb780b0e4e0bb638f1e404dc20cb",
   "apkSize": 88653912,
   "notes": "Percepat mulai lagu di head unit: jalur ANDROID_VR, prefetch lebih awal, ekstraksi lebih singkat."
