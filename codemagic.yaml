@@ -13,7 +13,6 @@ workflows:
         - auva-secrets
       xcode: latest
       cocoapods: default
-      node: default
       java: 17
     triggering:
       events:
