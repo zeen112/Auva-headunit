@@ -6,13 +6,9 @@ workflows:
     environment:
       vars:
         LISTEN_TOGETHER_SERVER: "https://auva-listen-together.auva-music.workers.dev"
-        TELEGRAM_BOT_TOKEN: ""
-        TELEGRAM_CHAT_ID: ""
-        # Opsional: signing yang sama dengan repo. Isi sebagai secret variables di Codemagic:
-        AUVA_KEYSTORE_BASE64: ""
-        AUVA_STORE_PASSWORD: ""
-        AUVA_KEY_ALIAS: ""
-        AUVA_KEY_PASSWORD: ""
+        # TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AUVA_KEYSTORE_BASE64, AUVA_STORE_PASSWORD,
+        # AUVA_KEY_ALIAS, AUVA_KEY_PASSWORD: isi sebagai secret variables di Codemagic bila perlu.
+        # Bila tidak diisi, script di bawah tetap jalan (signing sementara dibuatkan).
       groups:
         - auva-secrets
       xcode: latest
@@ -22,8 +18,6 @@ workflows:
     triggering:
       events:
         - push
-        - manual
-      branch: main
     scripts:
       - name: Set up local.properties
         script: |
