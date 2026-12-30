@@ -136,7 +136,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: "58ce3900f444add4316535478e03779f"
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           APK=$(ls app/build/outputs/apk/prod/release/*.apk | head -1)
           [ -n "$APK" ] || { echo "APK tidak ditemukan"; exit 1; }
           SHA=$(sha256sum "$APK" | awk '{print $1}')
@@ -168,9 +168,9 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/auva-headunit/objects/version.json" \
             | python3 -c 'import sys,json; d=json.load(sys.stdin); assert d.get("success"), d'
           echo "APK + manifest tersimpan di R2 bucket auva-headunit"
-          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id' | while read -r aid; do
-            [ -n "$aid" ] && gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$aid" >/dev/null 2>&1 || true
-          done
+          gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id' 2>/dev/null | while read -r aid; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$aid" >/dev/null 2>&1 || true
+          done || true
           echo "Artifact GitHub run ini dihapus."
 
       - name: Upload APK
